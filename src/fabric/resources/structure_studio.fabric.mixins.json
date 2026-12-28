@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "com.ewanhowell.structurestudio.mixin",
+  "compatibilityLevel": "JAVA_${java}",
+  "mixins": [
+    "MobMixin",
+    "PersistentEntitySectionManagerMixin",
+    "ServerLevelTickMixin",
+    "ServerPlayerMixin"
+  ],
+  "client": [
+    "GameRendererMixin",
+    "LocalPlayerMixin",
+    "MinecraftInputMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

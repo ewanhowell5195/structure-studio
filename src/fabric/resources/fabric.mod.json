@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "structure_studio",
+	"version": "${version}",
+	"name": "Structure Studio",
+	"description": "A full structure editor for Minecraft! View every structure in one world, and edit their blocks, loot and entities. Hold Alt on the World Type button to find the world type.",
+	"authors": [
+		"ewanhowell5195"
+	],
+	"license": "All Rights Reserved",
+	"icon": "assets/structure_studio/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.ewanhowell.structurestudio.StructureStudioFabric"
+		],
+		"client": [
+			"com.ewanhowell.structurestudio.client.StructureStudioFabricClient"
+		]
+	},
+	"mixins": [
+		"structure_studio.mixins.json",
+		"structure_studio.fabric.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=${loader}",
+		"minecraft": "${minecraft}",
+		"java": ">=${java}",
+		"fabric-api": "*"
+	}
+}

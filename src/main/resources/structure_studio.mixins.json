@@ -1,0 +1,51 @@
+{
+  "required": true,
+  "package": "com.ewanhowell.structurestudio.mixin",
+  "compatibilityLevel": "JAVA_${java}",
+  "mixins": [
+    "AbstractHorseAccessor",
+    "BlockEntityMixin",
+    "BlockStateBaseMixin",
+    "CompoundContainerAccessor",
+    "ContainerEntityMixin",
+    "FallingBlockMixin",
+    "FlowingFluidMixin",
+    "HopperBlockEntityMixin",
+    "JigsawStructureAccessor",
+    "LevelChunkMixin",
+    "LevelMixin",
+    "ListPoolElementAccessor",
+    "LocateCommandMixin",
+    "PotentSulfurBlockMixin",
+    "RandomizableContainerBlockEntityMixin",
+    "RandomizableContainerMixin",
+    "ServerGamePacketListenerImplMixin",
+    "ServerLevelAccessor",
+    "ServerLevelMixin",
+    "SinglePoolElementAccessor",
+    "StructureBlockEntityAccessor",
+    "StructureBlockEntityMixin",
+    "StructureTemplateAccessor",
+    "StructureTemplateManagerMixin",
+    "StructureTemplateMixin",
+    "StructureTemplatePoolAccessor",
+    "StructureVoidBlockMixin"
+  ],
+  "client": [
+    "AbstractContainerScreenAccessor",
+    "AbstractContainerScreenMixin",
+    "BlockEntityRenderersMixin",
+    "ClientLevelMixin",
+    "CreateWorldMoreTabMixin",
+    "CreateWorldCustomizeMixin",
+    "CreateWorldTabsMixin",
+    "LocalPlayerStructureBlockMixin",
+    "MinecraftMixin",
+    "ScreenBackgroundMixin",
+    "SlotWidgetMixin",
+    "WorldCreationUiStateMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
