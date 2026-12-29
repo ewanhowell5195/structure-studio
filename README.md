@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://modrinth.com/mod/structure-studio"><img src="https://img.shields.io/modrinth/dt/structure-studio?logo=modrinth&label=Modrinth&color=00AF5C" alt="Modrinth"></a>
-  <a href="https://www.curseforge.com/minecraft/mc-mods/structure-studio"><img src="https://img.shields.io/badge/CurseForge-F16436?logo=curseforge" alt="CurseForge"></a>
+  <a href="https://www.curseforge.com/minecraft/mc-mods/structure-studio"><img src="https://img.shields.io/curseforge/dt/1916804?logo=curseforge&label=CurseForge&color=F16436" alt="CurseForge"></a>
 </p>
 
 # Structure Studio
