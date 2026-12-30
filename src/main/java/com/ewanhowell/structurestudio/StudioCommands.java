@@ -1,11 +1,13 @@
 package com.ewanhowell.structurestudio;
 
+import com.ewanhowell.structurestudio.filter.FilterPayloads;
 import com.ewanhowell.structurestudio.folder.SaveFolder;
 import com.ewanhowell.structurestudio.folder.SaveFolderPayloads;
 import com.ewanhowell.structurestudio.tracking.StructureIndex;
 import com.ewanhowell.structurestudio.tracking.TrackingPayloads;
 import com.ewanhowell.structurestudio.tracking.UnsavedTracker;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -27,7 +29,6 @@ import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 import net.minecraft.commands.suggestions.SuggestLiteralString;
 import net.minecraft.commands.suggestions.SuggestionProviders;
 //?}
-import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -46,17 +47,27 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 public final class StudioCommands {
   // not "template": on 26.4.1 that leaves tp structure without suggestions too
   private static final String LOCATE_ARGUMENT = "structure_template";
+  private static final Pattern TEMPLATE_AT = Pattern.compile("(\\S+) (-?\\d+) (-?\\d+) (-?\\d+)");
+  private static final String WORLD_FOLDER = "world";
+  private static final String NOTHING_UNSAVED = "No structures have unsaved changes";
   private static final DynamicCommandExceptionType STRUCTURE_NOT_FOUND = new DynamicCommandExceptionType(name -> Component.translatable("commands.locate.structure.not_found", name));
 
-  public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+  public static void register(CommandDispatcher<CommandSourceStack> dispatcher, Commands.CommandSelection selection) {
+    LiteralArgumentBuilder<CommandSourceStack> folder = Commands.literal("folder")
+      .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
+      .executes(StudioCommands::showFolder);
+    if (selection == Commands.CommandSelection.DEDICATED) folder.then(Commands.argument("path", StringArgument.greedyString()).executes(StudioCommands::setFolder));
     dispatcher.register(Commands.literal("structurestudio")
       .then(Commands.literal("tp")
         .then(Commands.literal("structure")
@@ -64,28 +75,19 @@ public final class StudioCommands {
             .executes(StudioCommands::tpStructure)))
         .then(Commands.literal("group")
           .then(idArgument("group", StudioCommands::groupNames)
-            .executes(StudioCommands::tpGroup)))
-        .then(Commands.literal("block")
-          .then(Commands.argument("pos", BlockPosArgument.blockPos())
-            .executes(StudioCommands::tpBlock))))
+            .executes(StudioCommands::tpGroup))))
       .then(Commands.literal("unsaved")
-        .executes(StudioCommands::listUnsaved)
-        .then(Commands.literal("save")
-          .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
-          .executes(StudioCommands::saveAll)))
-      .then(Commands.literal("folder")
+        .executes(StudioCommands::listUnsaved))
+      .then(Commands.literal("saveall")
+        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+        .executes(StudioCommands::saveAll))
+      .then(folder)
+      .then(Commands.literal("filter")
         .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
-        .executes(StudioCommands::showFolder)
-        .then(Commands.literal("set")
-          .then(Commands.argument("path", StringArgument.greedyString())
-            .executes(context -> setFolder(context, StringArgument.getString(context, "path")))))
-        .then(Commands.literal("clear")
-          .executes(context -> setFolder(context, ""))))
+        .executes(StudioCommands::changeFilter))
       .then(Commands.literal("cleanup")
         .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
-        .executes(StudioCommands::cleanup)
-        .then(Commands.literal("confirm")
-          .executes(StudioCommands::confirmCleanup))));
+        .executes(StudioCommands::cleanup)));
     dispatcher.register(Commands.literal("locate")
       .then(Commands.literal("structure")
         .then(locateArgument())));
@@ -144,8 +146,20 @@ public final class StudioCommands {
   private static int tpStructure(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
     ServerLevel level = requireLevel(context.getSource());
     if (level == null) return 0;
-    String name = withNamespace(StringArgument.getString(context, "template"));
+    String typed = StringArgument.getString(context, "template");
+    Matcher at = TEMPLATE_AT.matcher(typed);
+    if (at.matches()) return tpStructureAt(context.getSource(), level, withNamespace(at.group(1)), new BlockPos(Integer.parseInt(at.group(2)), Integer.parseInt(at.group(3)), Integer.parseInt(at.group(4))));
+    String name = withNamespace(typed);
     return teleportToTemplates(context.getSource(), level, name, List.of(name));
+  }
+
+  private static int tpStructureAt(CommandSourceStack source, ServerLevel level, String name, BlockPos pos) throws CommandSyntaxException {
+    if (!structureBlocks(level, name).contains(pos)) {
+      source.sendFailure(Component.literal("No structure called " + name + " at " + pos.toShortString()));
+      return 0;
+    }
+    teleport(source.getPlayerOrException(), level, structureBox(level, pos));
+    return 1;
   }
 
   private static int locateTemplate(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -200,25 +214,12 @@ public final class StudioCommands {
     return 1;
   }
 
-  private static int tpBlock(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-    ServerLevel level = requireLevel(context.getSource());
-    if (level == null) return 0;
-    BlockPos pos = BlockPosArgument.getBlockPos(context, "pos");
-    BoundingBox box = structureBox(level, pos);
-    if (box == null) {
-      context.getSource().sendFailure(Component.literal("No structure block at " + pos.toShortString()));
-      return 0;
-    }
-    teleport(context.getSource().getPlayerOrException(), level, box);
-    return 1;
-  }
-
   private static int listUnsaved(CommandContext<CommandSourceStack> context) {
     ServerLevel level = requireLevel(context.getSource());
     if (level == null) return 0;
     List<StructureIndex.Entry> unsaved = UnsavedTracker.unsaved(level);
     if (unsaved.isEmpty()) {
-      context.getSource().sendSystemMessage(Component.literal("No structures have unsaved changes"));
+      context.getSource().sendSystemMessage(Component.literal(NOTHING_UNSAVED));
       return 0;
     }
     sendUnsaved(context.getSource(), unsaved);
@@ -232,16 +233,24 @@ public final class StudioCommands {
 
   private static int saveAll(CommandContext<CommandSourceStack> context) {
     ServerLevel level = requireLevel(context.getSource());
-    if (level == null) return 0;
+    return level == null ? 0 : saveAll(context.getSource(), level);
+  }
+
+  static int saveAll(CommandSourceStack source, ServerLevel level) {
+    List<StructureIndex.Entry> unsaved = UnsavedTracker.unsaved(level);
+    if (unsaved.isEmpty()) {
+      source.sendSystemMessage(Component.literal(NOTHING_UNSAVED));
+      return 0;
+    }
     int saved = 0;
     List<String> failed = new ArrayList<>();
-    for (StructureIndex.Entry entry : UnsavedTracker.unsaved(level)) {
+    for (StructureIndex.Entry entry : unsaved) {
       UnsavedTracker.load(level, entry.box());
       if (level.getBlockEntity(entry.pos) instanceof StructureBlockEntity blockEntity && blockEntity.getMode() == StructureMode.SAVE && blockEntity.saveStructure()) saved++;
       else failed.add(entry.name);
     }
-    context.getSource().sendSystemMessage(Component.literal("Saved " + saved + (saved == 1 ? " structure" : " structures")));
-    if (!failed.isEmpty()) context.getSource().sendFailure(Component.literal("Could not save " + String.join(", ", failed)));
+    source.sendSystemMessage(Component.literal("Saved " + saved + (saved == 1 ? " structure" : " structures")));
+    if (!failed.isEmpty()) source.sendFailure(Component.literal("Could not save " + String.join(", ", failed)));
     return saved;
   }
 
@@ -260,9 +269,22 @@ public final class StudioCommands {
     return 1;
   }
 
-  private static int setFolder(CommandContext<CommandSourceStack> context, String path) {
+  private static int setFolder(CommandContext<CommandSourceStack> context) {
     if (requireLevel(context.getSource()) == null || !canSetFolder(context.getSource())) return 0;
-    return SaveFolder.set(context.getSource().getServer(), path, false, context.getSource()::sendSystemMessage) ? 1 : 0;
+    String path = StringArgument.getString(context, "path");
+    return SaveFolder.set(context.getSource().getServer(), path.equals(WORLD_FOLDER) ? "" : path, false, context.getSource()::sendSystemMessage) ? 1 : 0;
+  }
+
+  private static int changeFilter(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    CommandSourceStack source = context.getSource();
+    ServerPlayer player = source.getPlayerOrException();
+    if (requireLevel(source) == null) return 0;
+    if (!SaveFolder.isHost(player)) {
+      source.sendFailure(Component.literal(source.getServer().isDedicatedServer() ? "The filter can only be changed in singleplayer" : "Only the host can change the filter"));
+      return 0;
+    }
+    Platform.send(player, new FilterPayloads.Open(StructureStudio.generator(source.getServer().overworld()).filter()));
+    return 1;
   }
 
   private static int cleanup(CommandContext<CommandSourceStack> context) {
@@ -270,19 +292,17 @@ public final class StudioCommands {
     ServerLevel level = requireLevel(source);
     if (level == null) return 0;
     if (source.getPlayer() instanceof ServerPlayer player && Platform.canSend(player, TrackingPayloads.CleanupPrompt.TYPE)) {
-      Cleanup.prompt(player);
+      Cleanup.prompt(player, Optional.empty());
+      return 1;
+    }
+    if (Cleanup.confirms(source.getTextName())) {
+      Cleanup.run(source.getServer(), Optional.empty());
       return 1;
     }
     List<StructureIndex.Entry> unsaved = UnsavedTracker.unsaved(level);
     if (!unsaved.isEmpty()) sendUnsaved(source, unsaved, ChatFormatting.RED);
     String warning = source.getServer().isDedicatedServer() ? "This stops the server, and it has to be started again to finish." : "This closes and reopens the world.";
-    source.sendSystemMessage(Component.literal("Cleanup regenerates the world. Anything not saved to a structure file is lost. " + warning + " Run /structurestudio cleanup confirm to go ahead."));
-    return 1;
-  }
-
-  private static int confirmCleanup(CommandContext<CommandSourceStack> context) {
-    if (requireLevel(context.getSource()) == null) return 0;
-    Cleanup.run(context.getSource().getServer());
+    source.sendSystemMessage(Component.literal("Cleanup regenerates the world. Anything not saved to a structure file is lost. " + warning + " Run this again within " + Cleanup.CONFIRM_SECONDS + " seconds to go ahead."));
     return 1;
   }
 
@@ -311,7 +331,7 @@ public final class StudioCommands {
   }
 
   private static MutableComponent blockLink(String name, BlockPos pos) {
-    String command = "/structurestudio tp block " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    String command = "/structurestudio tp structure " + name + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
     return Component.literal(" " + name + " (" + pos.toShortString() + ")").withStyle(Style.EMPTY.withColor(ChatFormatting.AQUA).withClickEvent(new ClickEvent.RunCommand(command)).withHoverEvent(new HoverEvent.ShowText(Component.literal("Teleport"))));
   }
 

@@ -26,9 +26,29 @@ Put the jar for your Minecraft version and loader in your `mods` folder. Fabric 
 
 On the create world screen, hold Alt while clicking World Type to get Structure Studio after Debug Mode.
 
-Click Customize to pick the datapack or mod to [save into](#saving).
+Click Customize to pick the datapack or mod to [save into](#saving), or to [filter](#filtering) which structures are in the world.
 
 The world is always Creative with commands enabled. Structures from data packs show up too.
+
+## Filtering
+
+Filter a new world down to the structures you want, with a list of what matches as you type:
+
+| Filter | |
+|---|---|
+| Name | The structure's name or folder, eg `village/plains/` |
+| Block | The blocks in the structure. Tags and block states work too, eg `#beds` or `oak_stairs[half=top]` |
+| Entity | The entities in the structure. Tags work too, eg `#zombies` |
+| Loot Table | The loot tables its containers use |
+| Loot Item | The items that can drop from its loot tables |
+| Size | How many blocks its longest side is |
+| Starter Piece | The pieces a structure starts generating from |
+
+Typing part of a name matches everything that includes it. Picking from the list matches only that one.
+
+Click any AND or OR to swap it.
+
+Change the filter of a world you already have with `/structurestudio filter`.
 
 ## The world
 
@@ -106,13 +126,11 @@ Hold sneak to move without snapping.
 | Command | Op | |
 |---|---|---|
 | `/structurestudio tp group <name>` | | Teleport to a group, eg `village` |
-| `/structurestudio tp structure <template>` | | Teleport to a structure block by name, including ones you placed. If more than one has the name, you pick which |
-| `/structurestudio tp block <pos>` | | Teleport to the structure block at a position |
+| `/structurestudio tp structure <name>` | | Teleport to a structure, including ones you placed. If more than one has the name, you pick which |
 | `/structurestudio unsaved` | | List structures with unsaved changes |
-| `/structurestudio unsaved save` | 2 | Save every structure with unsaved changes |
-| `/structurestudio folder` | Host | Pick the save folder |
-| `/structurestudio folder set <path>` | Host | Set the save folder. On a server, this only works from the console |
-| `/structurestudio folder clear` | Host | Go back to saving to the world |
+| `/structurestudio saveall` | 2 | Save every structure with unsaved changes |
+| `/structurestudio folder` | Host | Pick the save folder. On a server, use `structurestudio folder <path>` from the console, or `folder world` to save to the world |
+| `/structurestudio filter` | Host | Change the [filter](#filtering), which regenerates the world like [cleanup](#cleanup) |
 | `/structurestudio cleanup` | 4 | Regenerate the world |
 | `/locate structure <structure or template>` | 2 | A template works like `tp structure`. A structure, eg `village_plains`, lets you pick from the templates it starts with |
 

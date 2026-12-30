@@ -10,4 +10,7 @@ import java.util.List;
 public interface StructureTemplateAccessor {
   @Accessor("palettes")
   List<StructureTemplate.Palette> structureStudio$palettes();
+
+  @Accessor("entityInfoList")
+  List<StructureTemplate.StructureEntityInfo> structureStudio$entities();
 }

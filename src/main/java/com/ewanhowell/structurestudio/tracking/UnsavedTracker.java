@@ -152,6 +152,7 @@ public final class UnsavedTracker {
   public static void saved(StructureBlockEntity blockEntity) {
     if (!active(blockEntity.getLevel())) return;
     ServerLevel level = (ServerLevel) blockEntity.getLevel();
+    StructureStudio.generator(level).keep(level, blockEntity.getStructureName());
     StructureIndex index = StructureIndex.get(level);
     structureBlockUpdated(level, blockEntity);
     StructureIndex.Entry entry = index.entry(blockEntity.getBlockPos());

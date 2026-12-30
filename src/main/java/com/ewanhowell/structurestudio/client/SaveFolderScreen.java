@@ -1,6 +1,8 @@
 package com.ewanhowell.structurestudio.client;
 
 import com.ewanhowell.structurestudio.StructureStudioGenerator;
+import com.ewanhowell.structurestudio.filter.StructureCatalog;
+import com.ewanhowell.structurestudio.filter.StructureFilter;
 import com.ewanhowell.structurestudio.folder.SaveFolder;
 import com.ewanhowell.structurestudio.folder.SaveFolderPayloads;
 import net.minecraft.ChatFormatting;
@@ -18,10 +20,15 @@ import net.minecraft.resources.Identifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.function.BiConsumer;
+import java.util.concurrent.CompletableFuture;
 
 public class SaveFolderScreen extends Screen {
+  private interface Picked {
+    void accept(String path, boolean copy, StructureFilter filter);
+  }
+
   private static final int WIDTH = 310;
   private static final int BROWSE_WIDTH = 60;
   private static final int WHITE = 0xFFFFFFFF;
@@ -34,7 +41,8 @@ public class SaveFolderScreen extends Screen {
   private final Screen parent;
   private final String current;
   private final List<String> worldSaves;
-  private final BiConsumer<String, Boolean> picked;
+  private final WorldCreationContext newWorld;
+  private final Picked picked;
   private String path;
   private EditBox field;
   private Button browse;
@@ -42,23 +50,29 @@ public class SaveFolderScreen extends Screen {
   private Component status;
   private Component detail;
   private int statusColour;
+  private StructureFilter filter;
+  private CompletableFuture<StructureCatalog> reading;
+  private SaveFolder.Folder readFolder;
+  private Component structures = Component.empty();
 
-  private SaveFolderScreen(Screen parent, String current, List<String> worldSaves, BiConsumer<String, Boolean> picked) {
-    super(Component.translatable("structure_studio.folder.title"));
+  private SaveFolderScreen(Component title, Screen parent, String current, List<String> worldSaves, WorldCreationContext newWorld, StructureFilter filter, Picked picked) {
+    super(title);
     this.parent = parent;
     this.current = current;
     this.worldSaves = worldSaves;
+    this.newWorld = newWorld;
+    this.filter = filter;
     this.picked = picked;
     path = current;
   }
 
   public static Screen forNewWorld(CreateWorldScreen parent, WorldCreationContext settings) {
     if (!(settings.selectedDimensions().overworld() instanceof StructureStudioGenerator generator)) throw new IllegalStateException("not a Structure Studio world");
-    return new SaveFolderScreen(parent, generator.saveFolder(), List.of(), (path, copy) -> parent.getUiState().updateDimensions((registries, dimensions) -> dimensions.replaceOverworldGenerator(registries, generator.withSaveFolder(path))));
+    return new SaveFolderScreen(Component.translatable("structure_studio.customize.title"), parent, generator.saveFolder(), List.of(), settings, generator.filter(), (path, copy, filter) -> parent.getUiState().updateDimensions((registries, dimensions) -> dimensions.replaceOverworldGenerator(registries, generator.with(path, filter))));
   }
 
   public static void open(SaveFolderPayloads.Open payload) {
-    Minecraft.getInstance().gui.setScreen(new SaveFolderScreen(null, payload.path(), payload.worldSaves(), (path, copy) -> ClientPlatform.sendToServer(new SaveFolderPayloads.Pick(path, copy))));
+    Minecraft.getInstance().gui.setScreen(new SaveFolderScreen(Component.translatable("structure_studio.folder.title"), null, payload.path(), payload.worldSaves(), null, StructureFilter.NONE, (path, copy, filter) -> ClientPlatform.sendToServer(new SaveFolderPayloads.Pick(path, copy))));
   }
 
   public static void named(SaveFolderPayloads.Name payload) {
@@ -85,7 +99,30 @@ public class SaveFolderScreen extends Screen {
     browse = addRenderableWidget(Button.builder(Component.translatable("structure_studio.folder.browse"), button -> browse()).bounds(left + WIDTH - BROWSE_WIDTH, 70, BROWSE_WIDTH, 20).build());
     done = addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> finish()).bounds(width / 2 - 154, height - 26, 150, 20).build());
     addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, button -> onClose()).bounds(width / 2 + 4, height - 26, 150, 20).build());
+    if (newWorld != null) addRenderableWidget(Button.builder(Component.translatable("structure_studio.customize.filter"), button -> minecraft.gui.setScreen(new FilterScreen(this, CommonComponents.GUI_DONE, filter, this::catalog, picked -> {
+      filter = picked;
+      minecraft.gui.setScreen(this);
+    }))).bounds(left + WIDTH - BROWSE_WIDTH, 142, BROWSE_WIDTH, 20).build());
     typed(path);
+  }
+
+  private void read(SaveFolder.Folder folder) {
+    if (newWorld == null || reading != null && Objects.equals(folder, readFolder)) return;
+    readFolder = folder;
+    reading = WorldStructures.read(newWorld, folder);
+  }
+
+  private StructureCatalog catalog() {
+    return reading.isDone() ? reading.join() : null;
+  }
+
+  @Override
+  public void tick() {
+    if (newWorld == null) return;
+    StructureCatalog catalog = catalog();
+    if (catalog == null) structures = Component.translatable("structure_studio.filter.reading");
+    else if (filter.isEmpty()) structures = Component.translatable("structure_studio.customize.all", catalog.size());
+    else structures = Component.translatable("structure_studio.customize.some", catalog.matching(filter).size(), catalog.size());
   }
 
   @Override
@@ -103,6 +140,7 @@ public class SaveFolderScreen extends Screen {
     if (text.isBlank()) {
       describe(Component.translatable("structure_studio.folder.world"), GREY, Component.translatable("structure_studio.folder.world_detail"));
       done.active = true;
+      read(null);
       return;
     }
     Optional<SaveFolder.Folder> found = SaveFolder.find(text);
@@ -112,6 +150,7 @@ public class SaveFolderScreen extends Screen {
       return;
     }
     SaveFolder.Folder folder = found.get();
+    read(folder);
     int structures = folder.structures().size();
     Component count = structures == 0 ? Component.translatable("structure_studio.folder.none") : structures == 1 ? Component.translatable("structure_studio.folder.one") : Component.translatable("structure_studio.folder.many", structures);
     describe(Component.translatable(folder.mod() ? "structure_studio.folder.mod" : "structure_studio.folder.datapack", count), GREEN, Component.translatable("structure_studio.structure.saves_to", (folder.mod() ? "src/" + folder.path().getName(folder.path().getNameCount() - 2) + "/resources/" : "") + "data/<namespace>/structure"));
@@ -136,7 +175,7 @@ public class SaveFolderScreen extends Screen {
 
   private void finish() {
     String chosen = path.isBlank() ? "" : SaveFolder.find(path).map(folder -> folder.path().toString()).orElseThrow(() -> new IllegalStateException(path + " is no longer a datapack or mod"));
-    if (chosen.equals(current)) {
+    if (newWorld == null && chosen.equals(current)) {
       onClose();
       return;
     }
@@ -145,7 +184,7 @@ public class SaveFolderScreen extends Screen {
   }
 
   private void finish(String chosen, boolean copy) {
-    picked.accept(chosen, copy);
+    picked.accept(chosen, copy, filter);
     minecraft.gui.setScreen(parent);
   }
 
@@ -194,5 +233,8 @@ public class SaveFolderScreen extends Screen {
     graphics.text(font, field.getMessage(), left, 58, GREY);
     graphics.text(font, status, left, 98, statusColour);
     graphics.text(font, detail, left, 110, GREY);
+    if (newWorld == null) return;
+    graphics.text(font, Component.translatable("structure_studio.customize.structures"), left, 142, GREY);
+    graphics.text(font, structures, left, 154, WHITE);
   }
 }

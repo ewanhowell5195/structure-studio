@@ -1,5 +1,10 @@
 package com.ewanhowell.structurestudio;
 
+import com.ewanhowell.structurestudio.filter.FactReader;
+import com.ewanhowell.structurestudio.filter.KeptStructures;
+import com.ewanhowell.structurestudio.filter.StructureCatalog;
+import com.ewanhowell.structurestudio.filter.StructureFilter;
+import com.ewanhowell.structurestudio.filter.WorldFilter;
 import com.ewanhowell.structurestudio.folder.SaveFolder;
 import com.ewanhowell.structurestudio.mixin.StructureTemplateAccessor;
 import com.mojang.serialization.Codec;
@@ -78,7 +83,7 @@ import java.util.function.BiConsumer;
 //?}
 
 public class StructureStudioGenerator extends ChunkGenerator {
-  public static final MapCodec<StructureStudioGenerator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(RegistryOps.retrieveElement(Biomes.THE_VOID), Codec.STRING.optionalFieldOf("save_folder", "").forGetter(StructureStudioGenerator::saveFolder)).apply(instance, instance.stable(StructureStudioGenerator::new)));
+  public static final MapCodec<StructureStudioGenerator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(RegistryOps.retrieveElement(Biomes.THE_VOID), Codec.STRING.optionalFieldOf("save_folder", "").forGetter(StructureStudioGenerator::saveFolder), StructureFilter.CODEC.optionalFieldOf("filter", StructureFilter.NONE).forGetter(StructureStudioGenerator::filter)).apply(instance, instance.stable(StructureStudioGenerator::new)));
 
   public static final String AUTHOR = "Structure Studio";
   public static final int FLOOR_Y = 60;
@@ -115,19 +120,25 @@ public class StructureStudioGenerator extends ChunkGenerator {
   private final Map<Identifier, boolean[]> filled = new ConcurrentHashMap<>();
   private final Holder.Reference<Biome> biome;
   private final String saveFolder;
+  private volatile StructureFilter filter;
 
-  public StructureStudioGenerator(Holder.Reference<Biome> biome, String saveFolder) {
+  public StructureStudioGenerator(Holder.Reference<Biome> biome, String saveFolder, StructureFilter filter) {
     super(new FixedBiomeSource(biome));
     this.biome = biome;
     this.saveFolder = saveFolder;
+    this.filter = filter;
   }
 
   public String saveFolder() {
     return saveFolder;
   }
 
-  public StructureStudioGenerator withSaveFolder(String saveFolder) {
-    return new StructureStudioGenerator(biome, saveFolder);
+  public StructureFilter filter() {
+    return filter;
+  }
+
+  public StructureStudioGenerator with(String saveFolder, StructureFilter filter) {
+    return new StructureStudioGenerator(biome, saveFolder, filter);
   }
 
   public List<Cell> cells() {
@@ -219,13 +230,19 @@ public class StructureStudioGenerator extends ChunkGenerator {
   public synchronized void init(ServerLevel level) {
     if (cells != null) return;
     SaveFolder.open(level.getServer(), saveFolder);
+    filter = WorldFilter.read(level.getServer(), filter);
     StructureTemplateManager manager = level.getServer().getStructureTemplateManager();
     LayoutData data = LayoutData.get(level);
     Map<Identifier, StructureTemplate> templates = new LinkedHashMap<>();
     manager.listTemplates().sorted(Comparator.comparing(Identifier::toString)).forEach(id -> manager.get(id).ifPresent(template -> {
-      Vec3i size = template.getSize();
-      if (size.getX() > 0 && size.getY() > 0 && size.getZ() > 0) templates.put(id, template);
+      if (StructureCatalog.hasBlocks(template)) templates.put(id, template);
     }));
+    if (!filter.isEmpty()) {
+      FactReader reader = new FactReader(level.getServer().getResourceManager(), level.registryAccess());
+      KeptStructures kept = KeptStructures.get(level);
+      templates.entrySet().removeIf(entry -> !kept.has(entry.getKey().toString()) && !filter.matches(reader.read(entry.getKey(), entry.getValue())));
+      for (Identifier id : templates.keySet()) kept.add(id.toString());
+    }
 
     Map<String, List<Identifier>> newGroups = new LinkedHashMap<>();
     for (Identifier id : templates.keySet()) if (!data.origins.containsKey(id.toString())) newGroups.computeIfAbsent(group(id), key -> new ArrayList<>()).add(id);
@@ -240,6 +257,10 @@ public class StructureStudioGenerator extends ChunkGenerator {
     data.groups.forEach((name, pos) -> outLabels.add(new Label(name, new BlockPos(pos[0], BASE_Y + 2, pos[1]))));
     cells = List.copyOf(outCells);
     labels = List.copyOf(outLabels);
+  }
+
+  public void keep(ServerLevel level, String name) {
+    if (!filter.isEmpty()) KeptStructures.get(level).add(name);
   }
 
   private static String group(Identifier id) {

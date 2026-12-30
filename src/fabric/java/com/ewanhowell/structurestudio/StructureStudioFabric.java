@@ -29,7 +29,7 @@ public class StructureStudioFabric implements ModInitializer {
     for (Network.ToServer<?> payload : Network.TO_SERVER) toServer(payload);
     ServerLevelEvents.LOAD.register((server, level) -> StructureStudio.levelLoad(level));
     ServerLifecycleEvents.SERVER_STARTED.register(StructureStudio::serverStarted);
-    CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> StudioCommands.register(dispatcher));
+    CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> StudioCommands.register(dispatcher, environment));
     ServerLifecycleEvents.SERVER_STARTING.register(Cleanup::aboutToStart);
     ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> StructureStudio.playerLoggedIn(handler.player));
     ServerTickEvents.END_SERVER_TICK.register(UnsavedTracker::tick);

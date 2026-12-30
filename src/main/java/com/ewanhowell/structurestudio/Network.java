@@ -2,9 +2,11 @@ package com.ewanhowell.structurestudio;
 
 import com.ewanhowell.structurestudio.client.ClientTracking;
 import com.ewanhowell.structurestudio.client.EntityEditorScreen;
+import com.ewanhowell.structurestudio.client.FilterScreen;
 import com.ewanhowell.structurestudio.client.SaveFolderScreen;
 import com.ewanhowell.structurestudio.editor.EditorPayloads;
 import com.ewanhowell.structurestudio.editor.EntityEditor;
+import com.ewanhowell.structurestudio.filter.FilterPayloads;
 import com.ewanhowell.structurestudio.folder.SaveFolder;
 import com.ewanhowell.structurestudio.folder.SaveFolderPayloads;
 import com.ewanhowell.structurestudio.loot.ClientLootState;
@@ -37,6 +39,7 @@ public final class Network {
     new ToClient<>(TrackingPayloads.Choices.TYPE, TrackingPayloads.Choices.STREAM_CODEC, payload -> ClientTracking.choices(payload)),
     new ToClient<>(TrackingPayloads.CleanupPrompt.TYPE, TrackingPayloads.CleanupPrompt.STREAM_CODEC, payload -> ClientTracking.cleanupPrompt(payload)),
     new ToClient<>(TrackingPayloads.Reopen.TYPE, TrackingPayloads.Reopen.STREAM_CODEC, payload -> ClientTracking.reopen()),
+    new ToClient<>(FilterPayloads.Open.TYPE, FilterPayloads.Open.STREAM_CODEC, payload -> FilterScreen.open(payload)),
     new ToClient<>(SaveFolderPayloads.Name.TYPE, SaveFolderPayloads.Name.STREAM_CODEC, payload -> SaveFolderScreen.named(payload)),
     new ToClient<>(SaveFolderPayloads.Open.TYPE, SaveFolderPayloads.Open.STREAM_CODEC, payload -> SaveFolderScreen.open(payload))
   );
@@ -46,6 +49,9 @@ public final class Network {
     new ToServer<>(LootPayloads.Roll.TYPE, LootPayloads.Roll.STREAM_CODEC, LootTargets::roll),
     new ToServer<>(EditorPayloads.Apply.TYPE, EditorPayloads.Apply.STREAM_CODEC, EntityEditor::apply),
     new ToServer<>(EditorPayloads.Move.TYPE, EditorPayloads.Move.STREAM_CODEC, EntityEditor::move),
+    new ToServer<>(TrackingPayloads.CleanupConfirm.TYPE, TrackingPayloads.CleanupConfirm.STREAM_CODEC, Cleanup::confirmed),
+    new ToServer<>(TrackingPayloads.CleanupSave.TYPE, TrackingPayloads.CleanupSave.STREAM_CODEC, Cleanup::saveAll),
+    new ToServer<>(FilterPayloads.Pick.TYPE, FilterPayloads.Pick.STREAM_CODEC, Cleanup::filterPicked),
     new ToServer<>(TrackingPayloads.Discard.TYPE, TrackingPayloads.Discard.STREAM_CODEC, Discard::discard),
     new ToServer<>(SaveFolderPayloads.Pick.TYPE, SaveFolderPayloads.Pick.STREAM_CODEC, SaveFolder::picked)
   );

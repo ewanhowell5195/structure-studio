@@ -28,6 +28,11 @@ final class Widgets {
     return font.plainSubstrByWidth(text, width - font.width("...")) + "...";
   }
 
+  static String fittedEnd(Font font, String text, int width) {
+    if (font.width(text) <= width) return text;
+    return "..." + font.plainSubstrByWidth(text, width - font.width("..."), true);
+  }
+
   static void window(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom) {
     graphics.fill(left, top, right, bottom, 0xFF000000);
     graphics.fill(left + 1, top + 1, right - 1, bottom - 1, 0xFFFFFFFF);

@@ -57,7 +57,7 @@ public class StructureStudioNeoForge {
     NeoForge.EVENT_BUS.addListener((MobDespawnEvent event) -> {
       if (StructureStudio.keepsMob(event.getEntity())) event.setResult(MobDespawnEvent.Result.DENY);
     });
-    NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> StudioCommands.register(event.getDispatcher()));
+    NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> StudioCommands.register(event.getDispatcher(), event.getCommandSelection()));
     NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent event) -> Cleanup.aboutToStart(event.getServer()));
     NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
       if (event.getEntity() instanceof ServerPlayer player) StructureStudio.playerLoggedIn(player);

@@ -43,7 +43,8 @@
     "MinecraftMixin",
     "ScreenBackgroundMixin",
     "SlotWidgetMixin",
-    "WorldCreationUiStateMixin"
+    "WorldCreationUiStateMixin",
+    "WorldLoaderPackConfigMixin"
   ],
   "injectors": {
     "defaultRequire": 1

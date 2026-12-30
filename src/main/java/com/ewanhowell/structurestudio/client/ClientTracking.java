@@ -4,6 +4,7 @@ import com.ewanhowell.structurestudio.tracking.TrackingPayloads;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 //? if >=1.21.6 {
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -30,6 +31,7 @@ public final class ClientTracking {
   private static final Set<BlockPos> UNSAVED = new HashSet<>();
   private static boolean reopenPending;
   private static Lan lan;
+  private static FilterScreen filterScreen;
 
   //? if >=26.3 {
   private record Lan(boolean commands, int port) {}
@@ -44,6 +46,7 @@ public final class ClientTracking {
   public static void reset() {
     UNSAVED.clear();
     reopenPending = false;
+    filterScreen = null;
   }
 
   public static void unsaved(TrackingPayloads.Unsaved payload) {
@@ -60,7 +63,7 @@ public final class ClientTracking {
       String name = payload.names().get(i);
       String text = sameName ? pos.toShortString() : Collections.frequency(payload.names(), name) > 1 ? name.substring(shared) + " (" + pos.toShortString() + ")" : name.substring(shared);
       Component label = payload.unsaved().get(i) ? Component.translatable("structure_studio.list.unsaved_position", text).withStyle(ChatFormatting.RED) : Component.literal(text);
-      rows.add(new ListScreen.Row(label, Component.empty(), Component.translatable("structure_studio.list.teleport"), () -> teleport(pos)));
+      rows.add(new ListScreen.Row(label, Component.empty(), Component.translatable("structure_studio.list.teleport"), () -> teleport(name, pos)));
     }
     List<Component> before = List.of(Component.translatable(sameName ? "structure_studio.choices.message" : "structure_studio.choices.starts", payload.name()));
     Minecraft.getInstance().gui.setScreen(new ListScreen(Component.translatable("structure_studio.choices.title"), before, rows, List.of(), List.of(new ListScreen.Action(Component.translatable("gui.cancel"), ClientTracking::close))));
@@ -77,28 +80,30 @@ public final class ClientTracking {
 
   public static void cleanupPrompt(TrackingPayloads.CleanupPrompt payload) {
     boolean unsaved = !payload.positions().isEmpty();
+    boolean filtering = payload.filter().isPresent();
+    Minecraft minecraft = Minecraft.getInstance();
+    if (minecraft.gui.screen() instanceof FilterScreen open) filterScreen = open;
+    if (!filtering) filterScreen = null;
     List<ListScreen.Row> rows = new ArrayList<>();
     for (int i = 0; i < payload.positions().size(); i++) {
       BlockPos pos = payload.positions().get(i);
       String name = payload.names().get(i);
       int cut = Math.max(name.lastIndexOf('/'), name.indexOf(':')) + 1;
-      rows.add(new ListScreen.Row(Component.literal(name.substring(cut) + " (" + pos.toShortString() + ")"), Component.literal(name.substring(0, cut)), Component.translatable("structure_studio.list.teleport"), () -> teleport(pos)));
+      rows.add(new ListScreen.Row(Component.literal(name.substring(cut) + " (" + pos.toShortString() + ")"), Component.literal(name.substring(0, cut)), Component.translatable("structure_studio.list.teleport"), () -> teleport(name, pos)));
     }
     List<Component> before = unsaved ? List.of(Component.translatable(payload.positions().size() == 1 ? "structure_studio.cleanup.unsaved_one" : "structure_studio.cleanup.unsaved", payload.positions().size()).withStyle(ChatFormatting.RED)) : List.of();
     List<Component> after = new ArrayList<>();
-    after.add(Component.translatable("structure_studio.cleanup.message"));
+    after.add(Component.translatable(!filtering ? "structure_studio.cleanup.message" : payload.filter().get().isEmpty() ? "structure_studio.cleanup.filter_all" : "structure_studio.cleanup.filter"));
     after.add(Component.translatable(payload.dedicated() ? "structure_studio.cleanup.server" : "structure_studio.cleanup.singleplayer").withStyle(payload.dedicated() ? ChatFormatting.GOLD : ChatFormatting.GRAY));
     List<ListScreen.Action> actions = new ArrayList<>();
-    if (unsaved) actions.add(new ListScreen.Action(Component.translatable("structure_studio.cleanup.save_all"), () -> {
-      command("structurestudio unsaved save");
-      command("structurestudio cleanup");
-    }));
-    actions.add(new ListScreen.Action(Component.translatable(unsaved ? "structure_studio.cleanup.confirm_anyway" : "structure_studio.cleanup.confirm"), () -> {
+    if (unsaved) actions.add(new ListScreen.Action(Component.translatable("structure_studio.cleanup.save_all"), () -> ClientPlatform.sendToServer(new TrackingPayloads.CleanupSave(payload.filter()))));
+    actions.add(new ListScreen.Action(Component.translatable((filtering ? "structure_studio.cleanup.regenerate" : "structure_studio.cleanup.confirm") + (unsaved ? "_anyway" : "")), () -> {
       close();
-      command("structurestudio cleanup confirm");
+      ClientPlatform.sendToServer(new TrackingPayloads.CleanupConfirm(payload.filter()));
     }));
-    actions.add(new ListScreen.Action(Component.translatable("gui.cancel"), ClientTracking::close));
-    Minecraft.getInstance().gui.setScreen(new ListScreen(Component.translatable("structure_studio.cleanup.title"), before, rows, after, actions));
+    Screen back = filterScreen;
+    actions.add(new ListScreen.Action(Component.translatable("gui.cancel"), () -> minecraft.gui.setScreen(back)));
+    minecraft.gui.setScreen(new ListScreen(Component.translatable(filtering ? "structure_studio.cleanup.filter_title" : "structure_studio.cleanup.title"), before, rows, after, actions));
   }
 
   public static void reopen() {
@@ -146,9 +151,9 @@ public final class ClientTracking {
     minecraft.createWorldOpenFlows().openWorld(levelId, () -> minecraft.gui.setScreen(new TitleScreen()));
   }
 
-  private static void teleport(BlockPos pos) {
+  private static void teleport(String name, BlockPos pos) {
     close();
-    command("structurestudio tp block " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    command("structurestudio tp structure " + name + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
   }
 
   private static void close() {

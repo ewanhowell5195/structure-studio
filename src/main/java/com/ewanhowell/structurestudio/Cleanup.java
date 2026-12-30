@@ -1,11 +1,20 @@
 package com.ewanhowell.structurestudio;
 
+import com.ewanhowell.structurestudio.filter.FilterPayloads;
+import com.ewanhowell.structurestudio.filter.KeptStructures;
+import com.ewanhowell.structurestudio.filter.StructureFilter;
+import com.ewanhowell.structurestudio.filter.WorldFilter;
 import com.ewanhowell.structurestudio.folder.SaveFolder;
 import com.ewanhowell.structurestudio.loot.LootMemory;
 import com.ewanhowell.structurestudio.tracking.StructureIndex;
 import com.ewanhowell.structurestudio.tracking.TrackingPayloads;
 import com.ewanhowell.structurestudio.tracking.UnsavedTracker;
 import com.mojang.logging.LogUtils;
+//? if >=26.4 {
+import net.minecraft.commands.CommandPermissionLevels;
+//?}
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -21,7 +30,12 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 public final class Cleanup {
@@ -31,11 +45,15 @@ public final class Cleanup {
   private static final List<String> FOLDERS = List.of("region", "entities", "poi");
   private static final List<String> DATA = List.of(LayoutData.NAME, StructureIndex.NAME, LootMemory.NAME);
 
+  static final int CONFIRM_SECONDS = 30;
+
+  private static final Map<String, Long> WARNED = new HashMap<>();
   private static int epoch;
 
   public static void aboutToStart(MinecraftServer server) {
     UnsavedTracker.reset();
     SaveFolder.reset();
+    WARNED.clear();
     Path root = server.getWorldPath(LevelResource.ROOT).normalize();
     epoch = readEpoch(root);
     Path marker = root.resolve(MARKER);
@@ -45,6 +63,11 @@ public final class Cleanup {
       Path overworld = DimensionType.getStorageFolder(Level.OVERWORLD, root);
       for (String name : FOLDERS) delete(overworld.resolve(name));
       for (String name : DATA) delete(dataFile(overworld, name));
+      String filter = Files.readString(marker);
+      if (!filter.isEmpty()) {
+        delete(dataFile(overworld, KeptStructures.NAME));
+        WorldFilter.write(root, filter);
+      }
       epoch++;
       Files.writeString(root.resolve(EPOCH), Integer.toString(epoch));
       Files.delete(marker);
@@ -67,16 +90,41 @@ public final class Cleanup {
     StructureStudio.teleport(player, level, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, yaw, 0);
   }
 
-  public static void prompt(ServerPlayer player) {
-    ServerLevel level = StructureStudio.overworld(player);
-    List<StructureIndex.Entry> unsaved = UnsavedTracker.unsaved(level);
-    Platform.send(player, new TrackingPayloads.CleanupPrompt(unsaved.stream().map(entry -> entry.name).toList(), unsaved.stream().map(entry -> entry.pos).toList(), level.getServer().isDedicatedServer()));
+  public static void filterPicked(FilterPayloads.Pick payload, ServerPlayer player) {
+    if (allowed(player, Optional.of(payload.filter()))) prompt(player, Optional.of(payload.filter()));
   }
 
-  public static void run(MinecraftServer server) {
+  public static void saveAll(TrackingPayloads.CleanupSave payload, ServerPlayer player) {
+    if (!allowed(player, payload.filter())) return;
+    StudioCommands.saveAll(player.createCommandSourceStack(), StructureStudio.overworld(player));
+    prompt(player, payload.filter());
+  }
+
+  public static void confirmed(TrackingPayloads.CleanupConfirm payload, ServerPlayer player) {
+    if (allowed(player, payload.filter())) run(StructureStudio.level(player).getServer(), payload.filter());
+  }
+
+  private static boolean allowed(ServerPlayer player, Optional<StructureFilter> filter) {
+    Predicate<CommandSourceStack> owner = Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS);
+    return owner.test(player.createCommandSourceStack()) && StructureStudio.generator(StructureStudio.overworld(player)) != null && (filter.isEmpty() || SaveFolder.isHost(player));
+  }
+
+  public static void prompt(ServerPlayer player, Optional<StructureFilter> filter) {
+    ServerLevel level = StructureStudio.overworld(player);
+    List<StructureIndex.Entry> unsaved = UnsavedTracker.unsaved(level);
+    Platform.send(player, new TrackingPayloads.CleanupPrompt(unsaved.stream().map(entry -> entry.name).toList(), unsaved.stream().map(entry -> entry.pos).toList(), level.getServer().isDedicatedServer(), filter));
+  }
+
+  static boolean confirms(String name) {
+    long now = System.nanoTime();
+    Long warned = WARNED.put(name, now);
+    return warned != null && now - warned <= TimeUnit.SECONDS.toNanos(CONFIRM_SECONDS);
+  }
+
+  public static void run(MinecraftServer server, Optional<StructureFilter> filter) {
     Path root = server.getWorldPath(LevelResource.ROOT).normalize();
     try {
-      Files.writeString(root.resolve(MARKER), "");
+      Files.writeString(root.resolve(MARKER), filter.map(WorldFilter::encode).orElse(""));
     } catch (IOException exception) {
       throw new UncheckedIOException("could not mark " + root + " for cleanup", exception);
     }

@@ -24,6 +24,7 @@ import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -66,6 +67,16 @@ public final class SaveFolder {
     public boolean has(Identifier id) {
       Path file = file(id);
       return file != null && Files.isRegularFile(file);
+    }
+
+    public Optional<StructureTemplate> load(Identifier id) {
+      Path file = file(id);
+      try (InputStream stream = Files.newInputStream(file)) {
+        return Optional.of(read(stream));
+      } catch (Exception exception) {
+        LOGGER.error("Couldn't load structure from {}", file, exception);
+        return Optional.empty();
+      }
     }
 
     private Path file(Identifier id) {
@@ -136,25 +147,23 @@ public final class SaveFolder {
   }
 
   public static Optional<StructureTemplate> load(Identifier id) {
-    Path file = active.file(id);
-    try {
-      CompoundTag tag = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
-      CompoundTag updated = DataFixTypes.STRUCTURE.updateToCurrentVersion(DataFixers.getDataFixer(), tag, NbtUtils.getDataVersion(tag, 500));
-      //? if >=26.4 {
-      return Optional.of(StructureTemplate.load(BuiltInRegistries.BLOCK, updated));
-      //?} else if >=1.21.2 {
-      /*StructureTemplate template = new StructureTemplate();
-      template.load(BuiltInRegistries.BLOCK, updated);
-      return Optional.of(template);
-      *///?} else {
-      /*StructureTemplate template = new StructureTemplate();
-      template.load(BuiltInRegistries.BLOCK.asLookup(), updated);
-      return Optional.of(template);
-      *///?}
-    } catch (Exception exception) {
-      LOGGER.error("Couldn't load structure from {}", file, exception);
-      return Optional.empty();
-    }
+    return active.load(id);
+  }
+
+  public static StructureTemplate read(InputStream stream) throws IOException {
+    CompoundTag tag = NbtIo.readCompressed(stream, NbtAccounter.unlimitedHeap());
+    CompoundTag updated = DataFixTypes.STRUCTURE.updateToCurrentVersion(DataFixers.getDataFixer(), tag, NbtUtils.getDataVersion(tag, 500));
+    //? if >=26.4 {
+    return StructureTemplate.load(BuiltInRegistries.BLOCK, updated);
+    //?} else if >=1.21.2 {
+    /*StructureTemplate template = new StructureTemplate();
+    template.load(BuiltInRegistries.BLOCK, updated);
+    return template;
+    *///?} else {
+    /*StructureTemplate template = new StructureTemplate();
+    template.load(BuiltInRegistries.BLOCK.asLookup(), updated);
+    return template;
+    *///?}
   }
 
   public static boolean save(Identifier id, StructureTemplate template) {
