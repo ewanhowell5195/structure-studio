@@ -91,6 +91,7 @@ stonecutter parameters {
 		string(current.parsed < "1.21.9") {
 			replace("getChunkSource().sendToTrackingPlayers(", "getChunkSource().broadcast(")
 			replace("isSingleplayerOwner(player.nameAndId())", "isSingleplayerOwner(player.getGameProfile())")
+			replace("getWindow().handle()", "getWindow().getWindow()")
 		}
 		string(current.parsed >= "1.21.6" && current.parsed < "26.4") {
 			replace("graphics.setTooltipForNextFrame(Component.", "graphics.setTooltipForNextFrame(font, Component.")
