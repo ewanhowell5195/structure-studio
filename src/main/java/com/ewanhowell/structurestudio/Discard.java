@@ -40,6 +40,8 @@ public final class Discard {
     boolean moved = generator.overlapsOther(cell, box);
     if (moved) box = StructureStudioGenerator.boxAt(new BlockPos(0, StructureStudioGenerator.BASE_Y, generator.reserveRow(level, size.getZ())), size);
     StructureStudioGenerator.Cell replacement = generator.replaceCell(level, cell, file.get(), box);
+    UnsavedTracker.load(level, cell.area());
+    UnsavedTracker.load(level, replacement.area());
     UnsavedTracker.suppress(() -> {
       clear(level, cell.area());
       clear(level, replacement.area());

@@ -152,6 +152,30 @@ public class StructureStudioGenerator extends ChunkGenerator {
     return cell != null && cell.id().toString().equals(blockEntity.getStructureName()) && cell.template().getSize().equals(blockEntity.getStructureSize()) && blockEntity.getStructurePos().equals(new BlockPos(0, 0, FRONT));
   }
 
+  public boolean restoreSize(StructureBlockEntity blockEntity) {
+    Cell cell = cellAt(blockEntity.getBlockPos());
+    if (cell == null || !cell.id().toString().equals(blockEntity.getStructureName())) return false;
+    Vec3i size = blockEntity.getStructureSize();
+    Vec3i restored = keepOversized(cell.template().getSize(), size);
+    if (restored.equals(size)) return false;
+    blockEntity.setStructureSize(restored);
+    return true;
+  }
+
+  public static boolean isOversized(Vec3i size) {
+    return size.getX() > StructureBlockEntity.MAX_SIZE_PER_AXIS || size.getY() > StructureBlockEntity.MAX_SIZE_PER_AXIS || size.getZ() > StructureBlockEntity.MAX_SIZE_PER_AXIS;
+  }
+
+  public static Vec3i keepOversized(Vec3i real, Vec3i received) {
+    return new Vec3i(keepOversized(real.getX(), received.getX()), keepOversized(real.getY(), received.getY()), keepOversized(real.getZ(), received.getZ()));
+  }
+
+  // ServerboundSetStructureBlockPacket sends each side as one signed byte, then clamps it to 0 to 48 when read
+  private static int keepOversized(int real, int received) {
+    int max = StructureBlockEntity.MAX_SIZE_PER_AXIS;
+    return real > max && (received == max || received == Math.clamp((byte) real, 0, max)) ? real : received;
+  }
+
   public Cell cellAt(BlockPos structureBlock) {
     for (Cell cell : cells()) if (cell.structureBlock().equals(structureBlock)) return cell;
     return null;

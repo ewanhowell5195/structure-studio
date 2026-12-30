@@ -1,6 +1,7 @@
 package com.ewanhowell.structurestudio.mixin;
 
 import com.ewanhowell.structurestudio.Relocation;
+import com.ewanhowell.structurestudio.StructureStudioGenerator;
 import com.ewanhowell.structurestudio.tracking.UnsavedTracker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
@@ -40,6 +41,7 @@ public abstract class ServerGamePacketListenerImplMixin {
   @Inject(method = "handleSetStructureBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/StructureBlockEntity;hasStructureName()Z", ordinal = 0), cancellable = true)
   private void structureStudio$relocate(ServerboundSetStructureBlockPacket packet, CallbackInfo info) {
     if (structureStudio$oldOffset == null || !(player.level().getBlockEntity(packet.getPos()) instanceof StructureBlockEntity blockEntity)) return;
+    if (StructureStudioGenerator.AUTHOR.equals(((StructureBlockEntityAccessor) blockEntity).structureStudio$author())) blockEntity.setStructureSize(StructureStudioGenerator.keepOversized(structureStudio$oldSize, blockEntity.getStructureSize()));
     StructureBlockEntity moved = Relocation.edited(player, blockEntity, structureStudio$oldOffset, structureStudio$oldSize);
     if (moved == null) return;
     Relocation.finish(player, packet, moved);

@@ -236,7 +236,7 @@ public final class StudioCommands {
     int saved = 0;
     List<String> failed = new ArrayList<>();
     for (StructureIndex.Entry entry : UnsavedTracker.unsaved(level)) {
-      UnsavedTracker.load(level, entry);
+      UnsavedTracker.load(level, entry.box());
       if (level.getBlockEntity(entry.pos) instanceof StructureBlockEntity blockEntity && blockEntity.getMode() == StructureMode.SAVE && blockEntity.saveStructure()) saved++;
       else failed.add(entry.name);
     }

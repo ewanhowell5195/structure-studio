@@ -89,7 +89,7 @@ public final class UnsavedTracker {
     if (suppressed > 0 || generating > 0 || levelTicking) return;
     StructureIndex index = StructureIndex.get(level);
     for (StructureIndex.Entry entry : index.containing(pos)) {
-      if (!settling(index, entry) || !allLoaded(level, entry.box())) continue;
+      if (!settling(index, entry) || !allLoaded(level, entry.box()) && !loadOversized(level, entry)) continue;
       forget(entry.pos);
       evaluate(level, index, entry);
       for (StructureIndex.Entry copy : editedCopies(index, entry)) recheck(level, copy);
@@ -144,6 +144,7 @@ public final class UnsavedTracker {
     StructureIndex.Entry entry = index.put(blockEntity, false);
     if (entry != null) {
       entry.pristine = false;
+      WAITING.remove(pos);
       queue(pos);
     }
   }
@@ -194,9 +195,11 @@ public final class UnsavedTracker {
         drop(index, pos);
         continue;
       }
+      boolean restored = generator.restoreSize(structureBlock);
+      if (restored) chunk.markUnsaved();
       StructureIndex.Entry known = index.entry(pos);
-      if (known != null) {
-        WAITING.add(pos);
+      if (known != null && !restored) {
+        if (!QUEUE.containsKey(pos)) WAITING.add(pos);
         continue;
       }
       StructureIndex.Entry added = index.put(structureBlock, generator.isGeneratedStructureBlock(structureBlock));
@@ -207,7 +210,7 @@ public final class UnsavedTracker {
     for (BlockPos pos : new ArrayList<>(WAITING)) {
       StructureIndex.Entry entry = index.entry(pos);
       if (entry == null) WAITING.remove(pos);
-      else if (!QUEUE.containsKey(pos) && allLoaded(level, entry.box())) queue(pos);
+      else if (!QUEUE.containsKey(pos) && (settling(index, entry) && StructureStudioGenerator.isOversized(entry.size) || allLoaded(level, entry.box()))) queue(pos);
     }
   }
 
@@ -230,16 +233,17 @@ public final class UnsavedTracker {
     int done = 0;
     List<BlockPos> requeue = new ArrayList<>();
     List<StructureIndex.Entry> copies = new ArrayList<>();
-    for (var iterator = QUEUE.entrySet().iterator(); iterator.hasNext() && done < PER_TICK; ) {
-      var queued = iterator.next();
-      if (queued.getValue() > ticks) continue;
-      iterator.remove();
-      StructureIndex.Entry entry = index.entry(queued.getKey());
+    for (BlockPos pos : new ArrayList<>(QUEUE.keySet())) {
+      if (done >= PER_TICK) break;
+      if (QUEUE.getOrDefault(pos, Integer.MAX_VALUE) > ticks) continue;
+      QUEUE.remove(pos);
+      StructureIndex.Entry entry = index.entry(pos);
       if (entry == null) {
-        forget(queued.getKey());
+        forget(pos);
         continue;
       }
-      if (!allLoaded(level, entry.box())) {
+      boolean whole = allLoaded(level, entry.box());
+      if (!whole && !(settling(index, entry) && loadOversized(level, entry))) {
         SETTLED.remove(entry.pos);
         postpone(index, entry);
         continue;
@@ -249,7 +253,7 @@ public final class UnsavedTracker {
         continue;
       }
       if (settling(index, entry)) {
-        boolean ticking = allTicking(level, entry.box());
+        boolean ticking = !whole || allTicking(level, entry.box());
         if (!ticking || SETTLED.add(entry.pos)) {
           if (!ticking) SETTLED.remove(entry.pos);
           requeue.add(entry.pos);
@@ -327,10 +331,17 @@ public final class UnsavedTracker {
     return entry.pristine && index.capture(entry.name) == null;
   }
 
-  public static void load(ServerLevel level, StructureIndex.Entry entry) {
-    BoundingBox box = entry.box();
+  private static boolean loadOversized(ServerLevel level, StructureIndex.Entry entry) {
+    if (!StructureStudioGenerator.isOversized(entry.size)) return false;
+    load(level, entry.box());
+    return true;
+  }
+
+  public static void load(ServerLevel level, BoundingBox box) {
+    if (allLoaded(level, box) && entitiesLoaded(level, box)) return;
     box.intersectingChunks().forEach(chunk -> level.getChunk(chunk.x(), chunk.z()));
     level.getServer().managedBlock(() -> {
+      while (level.getChunkSource().pollTask()) continue;
       ((ServerLevelAccessor) level).structureStudio$getEntityManager().tick();
       return entitiesLoaded(level, box);
     });

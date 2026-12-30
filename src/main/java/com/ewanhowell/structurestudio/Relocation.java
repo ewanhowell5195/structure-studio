@@ -62,6 +62,7 @@ public final class Relocation {
     else if (overlaps) delta = new BlockPos(-target.minX(), lift, generator.reserveRow(level, target.getZSpan()) - target.minZ());
     else delta = new BlockPos(0, lift, 0);
     BoundingBox finalBox = target.moved(delta.getX(), 0, delta.getZ());
+    UnsavedTracker.load(level, oldBox);
     StructureBlockEntity moved = UnsavedTracker.suppress(() -> move(level, player, pos, oldBox, finalBox, delta, overlaps));
     generator.replaceCell(level, cell, cell.template(), finalBox);
     UnsavedTracker.moved(level, pos, moved);
