@@ -64,7 +64,7 @@ public final class LocateStructure {
       structures = lookup.get(TagKey.create(Registries.STRUCTURE, Identifier.parse(printable.substring(1)))).map(set -> set.stream().map(Holder::value).toList()).orElse(List.of());
     } else {
       Optional<Holder.Reference<Structure>> holder = lookup.get(ResourceKey.create(Registries.STRUCTURE, Identifier.parse(printable)));
-      if (holder.isEmpty()) return StudioCommands.teleportToTemplates(source, level, printable, List.of(printable));
+      if (holder.isEmpty()) return StudioCommands.teleportToTemplate(source, level, printable);
       structures = List.of(holder.get().value());
     }
     Set<String> templates = new LinkedHashSet<>();

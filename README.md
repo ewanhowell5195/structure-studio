@@ -126,7 +126,7 @@ Hold sneak to move without snapping.
 | Command | Op | |
 |---|---|---|
 | `/structurestudio tp group <name>` | | Teleport to a group, eg `village` |
-| `/structurestudio tp structure <name>` | | Teleport to a structure, including ones you placed. If more than one has the name, you pick which |
+| `/structurestudio tp structure <name>` | | Teleport to a structure, including ones you placed. If more than one has the name, you pick which. A folder, eg `village/plains`, goes to the first structure in it |
 | `/structurestudio unsaved` | | List structures with unsaved changes |
 | `/structurestudio saveall` | 2 | Save every structure with unsaved changes |
 | `/structurestudio folder` | Host | Pick the save folder. On a server, use `structurestudio folder <path>` from the console, or `folder world` to save to the world |

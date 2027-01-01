@@ -149,8 +149,7 @@ public final class StudioCommands {
     String typed = StringArgument.getString(context, "template");
     Matcher at = TEMPLATE_AT.matcher(typed);
     if (at.matches()) return tpStructureAt(context.getSource(), level, withNamespace(at.group(1)), new BlockPos(Integer.parseInt(at.group(2)), Integer.parseInt(at.group(3)), Integer.parseInt(at.group(4))));
-    String name = withNamespace(typed);
-    return teleportToTemplates(context.getSource(), level, name, List.of(name));
+    return teleportToTemplate(context.getSource(), level, withNamespace(typed));
   }
 
   private static int tpStructureAt(CommandSourceStack source, ServerLevel level, String name, BlockPos pos) throws CommandSyntaxException {
@@ -166,7 +165,17 @@ public final class StudioCommands {
     String name = withNamespace(StringArgument.getString(context, LOCATE_ARGUMENT));
     ServerLevel level = context.getSource().getServer().overworld();
     if (StructureStudio.generator(level) == null) throw STRUCTURE_NOT_FOUND.create(name);
-    return teleportToTemplates(context.getSource(), level, name, List.of(name));
+    return teleportToTemplate(context.getSource(), level, name);
+  }
+
+  public static int teleportToTemplate(CommandSourceStack source, ServerLevel level, String name) throws CommandSyntaxException {
+    String template = structureBlocks(level, name).isEmpty() ? firstInFolder(level, name).orElse(name) : name;
+    return teleportToTemplates(source, level, template, List.of(template));
+  }
+
+  private static Optional<String> firstInFolder(ServerLevel level, String folder) {
+    String prefix = folder.endsWith("/") ? folder : folder + "/";
+    return templateNames(level).filter(name -> name.startsWith(prefix) && !structureBlocks(level, name).isEmpty()).findFirst();
   }
 
   public static int teleportToTemplates(CommandSourceStack source, ServerLevel level, String name, Collection<String> templates) throws CommandSyntaxException {
