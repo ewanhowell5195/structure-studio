@@ -130,8 +130,12 @@ public final class StudioCommands {
     ServerLevel level = server.overworld();
     if (StructureStudio.generator(level) == null) return builder.buildFuture();
     String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
-    ids.apply(level).filter(id -> id.startsWith(typed) || SuggestionContext.matchesSubStr(typed, id.substring(id.indexOf(':') + 1))).forEach(builder::suggest);
+    ids.apply(level).filter(id -> id.startsWith(typed) || matchesName(typed, id.substring(id.indexOf(':') + 1))).forEach(builder::suggest);
     return builder.buildFuture();
+  }
+
+  private static boolean matchesName(String typed, String name) {
+    return typed.length() > 1 ? name.contains(typed) : SuggestionContext.matchesSubStr(typed, name);
   }
 
   private static Stream<String> templateNames(ServerLevel level) {

@@ -36,6 +36,7 @@
     "AbstractContainerScreenMixin",
     "BlockEntityRenderersMixin",
     "ClientLevelMixin",
+    "CommandSuggestionsMixin",
     "CreateWorldMoreTabMixin",
     "CreateWorldCustomizeMixin",
     "CreateWorldTabsMixin",
